@@ -25,6 +25,7 @@ export async function ensureActiveSemester(
   const { data: anySem } = await supabase
     .from("semesters")
     .select("*")
+    .eq("user_id", userId)
     .order("created_at", { ascending: true })
     .limit(1);
   if (anySem && anySem.length) {
@@ -35,10 +36,18 @@ export async function ensureActiveSemester(
 
   const { data: created, error } = await supabase
     .from("semesters")
-    .insert({ title: defaultSemesterTitle(), is_active: true })
+    .insert({ user_id: userId, title: defaultSemesterTitle(), is_active: true })
     .select("*")
     .single();
-  if (error) throw new Error(azError(error.message));
+  if (error) {
+    console.error(
+      "[ensureActiveSemester] semesters.insert failed:",
+      error.code,
+      error.message,
+      error.details,
+    );
+    throw new Error(azError(error.message));
+  }
   return created as Semester;
 }
 
@@ -127,10 +136,18 @@ export async function createSemester(
 
     const { data, error } = await supabase
       .from("semesters")
-      .insert({ title: clean, is_active: true })
+      .insert({ user_id: user.id, title: clean, is_active: true })
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error) {
+      console.error(
+        "[createSemester] semesters.insert failed:",
+        error.code,
+        error.message,
+        error.details,
+      );
+      return fail(azError(error.message));
+    }
     return ok(data as Semester);
   } catch (e) {
     return fail(azError((e as Error).message));

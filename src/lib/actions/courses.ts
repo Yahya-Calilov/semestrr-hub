@@ -31,6 +31,15 @@ export async function createCourse(
     if (err) return fail(err);
     if (!semesterId) return fail("Semestr tapılmadı.");
 
+    // Semestrin cari istifadəçiyə aid olduğunu yoxla (RLS/FK pozuntusunun qarşısı).
+    const { data: ownedSemester } = await supabase
+      .from("semesters")
+      .select("id")
+      .eq("id", semesterId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!ownedSemester) return fail("Semestr tapılmadı.");
+
     const { data: existing } = await supabase
       .from("courses")
       .select("sort_order")
@@ -53,7 +62,15 @@ export async function createCourse(
       })
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error) {
+      console.error(
+        "[createCourse] courses.insert failed:",
+        error.code,
+        error.message,
+        error.details,
+      );
+      return fail(azError(error.message));
+    }
     return ok(data as Course);
   } catch (e) {
     return fail(azError((e as Error).message));
