@@ -24,10 +24,10 @@ export function SlotDialog({
     initial ? initial.day_of_week : prefill ? prefill.day : 0,
   );
   const [start, setStart] = useState(
-    initial?.start_time || prefill?.start || "09:00",
+    initial?.start_time || prefill?.start || SLOTS[0].start,
   );
   const [end, setEnd] = useState(
-    initial?.end_time || prefill?.end || "10:20",
+    initial?.end_time || prefill?.end || SLOTS[0].end,
   );
   const [room, setRoom] = useState(initial?.room || "");
   const [type, setType] = useState(initial?.lesson_type || LESSON_TYPES[0]);
@@ -169,18 +169,26 @@ export function SlotDialog({
         />
       </div>
 
-      <div className="hint">
-        Tez seçim: {SLOTS.map((s, i) => (
+      <div
+        className="hint"
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 6,
+        }}
+      >
+        <span>Tez seçim:</span>
+        {SLOTS.map((s) => (
           <button
             key={s.id}
             className="btn btn--sm"
-            style={{ marginLeft: i === 0 ? 6 : 4 }}
             onClick={() => {
               setStart(s.start);
               setEnd(s.end);
             }}
           >
-            {s.start}
+            {s.start}–{s.end}
           </button>
         ))}
       </div>

@@ -42,12 +42,14 @@ export interface SlotDef {
   end: string;
 }
 
+/* Standart dərs saatı aralıqları (universitet cədvəli üçün). */
 export const SLOTS: SlotDef[] = [
-  { id: "s1", start: "09:00", end: "10:20" },
-  { id: "s2", start: "10:30", end: "11:50" },
-  { id: "s3", start: "12:10", end: "13:30" },
-  { id: "s4", start: "13:40", end: "15:00" },
-  { id: "s5", start: "15:10", end: "16:30" },
+  { id: "s1", start: "08:30", end: "10:05" },
+  { id: "s2", start: "10:15", end: "11:50" },
+  { id: "s3", start: "12:00", end: "13:35" },
+  { id: "s4", start: "14:05", end: "15:40" },
+  { id: "s5", start: "15:50", end: "17:25" },
+  { id: "s6", start: "17:35", end: "19:10" },
 ];
 
 export function slotOf(id: string): SlotDef {
