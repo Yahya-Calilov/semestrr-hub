@@ -4,7 +4,7 @@ import { STORAGE_BUCKET } from "@/lib/constants";
 import { buildStoragePath, findDuplicate, sha256Hex, validateFile } from "@/lib/files";
 import { createServerSupabase, requireUser } from "@/lib/supabase/server";
 import type { LessonFile } from "@/lib/types";
-import { type ActionResult, azError, fail, ok } from "./result";
+import { type ActionResult, azError, dbError, fail, ok } from "./result";
 
 /** Fayl yükləyir: validasiya → dublikat xəbərdarlığı → Storage → DB qeydi. */
 export async function uploadLessonFile(
@@ -25,11 +25,21 @@ export async function uploadLessonFile(
     const check = validateFile(file.name, file.type, file.size);
     if (!check.ok) return fail(check.error || "Fayl qəbul edilmədi.");
 
+    // Dərsin cari istifadəçiyə aid olduğunu yoxla (RLS/FK pozuntusunun qarşısı).
+    const { data: ownedLesson } = await supabase
+      .from("lessons")
+      .select("id")
+      .eq("id", lessonId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!ownedLesson) return fail("Dərs tapılmadı.");
+
     // Ad + ölçü üzrə dublikat yoxlaması (eyni dərs daxilində).
     if (!allowDuplicate) {
       const { data: existing } = await supabase
         .from("lesson_files")
         .select("file_name, size_bytes")
+        .eq("user_id", user.id)
         .eq("lesson_id", lessonId);
       if (
         findDuplicate(
@@ -53,7 +63,13 @@ export async function uploadLessonFile(
         contentType: file.type || "application/octet-stream",
         upsert: false,
       });
-    if (upErr) return fail(azError(upErr.message));
+    if (upErr)
+      return fail(
+        dbError(
+          { table: "storage.lesson-files", op: "upload", userId: user.id },
+          upErr,
+        ),
+      );
 
     const { data, error } = await supabase
       .from("lesson_files")
@@ -71,7 +87,9 @@ export async function uploadLessonFile(
     if (error) {
       // DB xətası olarsa Storage-dən təmizlə.
       await supabase.storage.from(STORAGE_BUCKET).remove([path]);
-      return fail(azError(error.message));
+      return fail(
+        dbError({ table: "lesson_files", op: "insert", userId: user.id }, error),
+      );
     }
     return ok(data as LessonFile);
   } catch (e) {
@@ -84,14 +102,18 @@ export async function deleteLessonFile(
   fileId: string,
 ): Promise<ActionResult> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
     const { data: row, error: getErr } = await supabase
       .from("lesson_files")
       .select("storage_path")
+      .eq("user_id", user.id)
       .eq("id", fileId)
       .single();
-    if (getErr) return fail(azError(getErr.message));
+    if (getErr)
+      return fail(
+        dbError({ table: "lesson_files", op: "select", userId: user.id }, getErr),
+      );
 
     if (row?.storage_path) {
       await supabase.storage
@@ -101,8 +123,12 @@ export async function deleteLessonFile(
     const { error } = await supabase
       .from("lesson_files")
       .delete()
-      .eq("id", fileId);
-    if (error) return fail(azError(error.message));
+      .eq("id", fileId)
+      .eq("user_id", user.id);
+    if (error)
+      return fail(
+        dbError({ table: "lesson_files", op: "delete", userId: user.id }, error),
+      );
     return ok(undefined);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -115,12 +141,21 @@ export async function getFileSignedUrl(
   expiresIn = 3600,
 ): Promise<ActionResult<string>> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
+    // Fayl yolu {user_id}/… formatındadır — yalnız öz qovluğuna icazə ver.
+    if (storagePath && !storagePath.startsWith(`${user.id}/`))
+      return fail("Bu fayla giriş icazəniz yoxdur.");
     const { data, error } = await supabase.storage
       .from(STORAGE_BUCKET)
       .createSignedUrl(storagePath, expiresIn);
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError(
+          { table: "storage.lesson-files", op: "signedUrl", userId: user.id },
+          error,
+        ),
+      );
     return ok(data.signedUrl);
   } catch (e) {
     return fail(azError((e as Error).message));

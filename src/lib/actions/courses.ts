@@ -3,7 +3,7 @@
 import { STORAGE_BUCKET } from "@/lib/constants";
 import { createServerSupabase, requireUser } from "@/lib/supabase/server";
 import type { Course } from "@/lib/types";
-import { type ActionResult, azError, fail, ok } from "./result";
+import { type ActionResult, azError, dbError, fail, ok } from "./result";
 
 export interface CourseInput {
   code: string;
@@ -43,6 +43,7 @@ export async function createCourse(
     const { data: existing } = await supabase
       .from("courses")
       .select("sort_order")
+      .eq("user_id", user.id)
       .eq("semester_id", semesterId)
       .order("sort_order", { ascending: false })
       .limit(1);
@@ -62,15 +63,10 @@ export async function createCourse(
       })
       .select("*")
       .single();
-    if (error) {
-      console.error(
-        "[createCourse] courses.insert failed:",
-        error.code,
-        error.message,
-        error.details,
+    if (error)
+      return fail(
+        dbError({ table: "courses", op: "insert", userId: user.id }, error),
       );
-      return fail(azError(error.message));
-    }
     return ok(data as Course);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -82,7 +78,7 @@ export async function updateCourse(
   input: CourseInput,
 ): Promise<ActionResult<Course>> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
     const err = validate(input);
     if (err) return fail(err);
@@ -95,9 +91,13 @@ export async function updateCourse(
         color: input.color || "#3b82f6",
       })
       .eq("id", id)
+      .eq("user_id", user.id)
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "courses", op: "update", userId: user.id }, error),
+      );
     return ok(data as Course);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -106,19 +106,21 @@ export async function updateCourse(
 
 export async function deleteCourse(id: string): Promise<ActionResult> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
 
     // Əvvəlcə faylları Storage-dən sil.
     const { data: lessons } = await supabase
       .from("lessons")
       .select("id")
+      .eq("user_id", user.id)
       .eq("course_id", id);
     const lessonIds = (lessons || []).map((l: { id: string }) => l.id);
     if (lessonIds.length) {
       const { data: files } = await supabase
         .from("lesson_files")
         .select("storage_path")
+        .eq("user_id", user.id)
         .in("lesson_id", lessonIds);
       const paths = (files || []).map(
         (f: { storage_path: string }) => f.storage_path,
@@ -128,8 +130,15 @@ export async function deleteCourse(id: string): Promise<ActionResult> {
       }
     }
 
-    const { error } = await supabase.from("courses").delete().eq("id", id);
-    if (error) return fail(azError(error.message));
+    const { error } = await supabase
+      .from("courses")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+    if (error)
+      return fail(
+        dbError({ table: "courses", op: "delete", userId: user.id }, error),
+      );
     return ok(undefined);
   } catch (e) {
     return fail(azError((e as Error).message));

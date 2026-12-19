@@ -33,3 +33,43 @@ export function azError(message: string): string {
     return "Bu əməliyyat üçün icazəniz yoxdur.";
   return message || "Gözlənilməz xəta baş verdi.";
 }
+
+export interface DbErrorContext {
+  /** Cədvəl adı, məs. "semesters" */
+  table: string;
+  /** Əməliyyat: "insert" | "update" | "delete" | "select" */
+  op: string;
+  /** Kontekst üçün istifadəçi id-si (varsa). */
+  userId?: string | null;
+}
+
+/**
+ * PostgREST/Supabase DB xətasını (RLS daxil) loglayır VƏ AZ mesajı qaytarır.
+ * Vacib: xəta "gizlədilməzdən" ƏVVƏL `code`, `message`, `details` və `userId`
+ * konteksti `console.error` ilə yazılır. RLS/icazə xətalarında hansı cədvəl və
+ * əməliyyatda baş verdiyi qaytarılan mesaja da əlavə olunur.
+ */
+export function dbError(
+  ctx: DbErrorContext,
+  error: {
+    code?: string | null;
+    message?: string | null;
+    details?: string | null;
+  } | null
+  | undefined,
+): string {
+  const message = error?.message || "";
+  console.error(`[db:${ctx.op}:${ctx.table}]`, {
+    userId: ctx.userId ?? null,
+    code: error?.code ?? null,
+    message: message || null,
+    details: error?.details ?? null,
+  });
+  const friendly = azError(message);
+  const lower = message.toLowerCase();
+  const isPermission =
+    lower.includes("row-level security") || lower.includes("permission denied");
+  return isPermission
+    ? `${friendly} (${ctx.table} · ${ctx.op})`
+    : friendly;
+}

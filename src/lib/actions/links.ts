@@ -3,7 +3,7 @@
 import { normUrl } from "@/lib/format";
 import { createServerSupabase, requireUser } from "@/lib/supabase/server";
 import type { LessonLink } from "@/lib/types";
-import { type ActionResult, azError, fail, ok } from "./result";
+import { type ActionResult, azError, dbError, fail, ok } from "./result";
 
 export interface LinkInput {
   label: string;
@@ -25,6 +25,15 @@ export async function addLessonLink(
     if (!label && !isSnippet && !input.url)
       return fail("Başlıq və ya məzmun tələb olunur.");
 
+    // Dərsin cari istifadəçiyə aid olduğunu yoxla (RLS/FK pozuntusunun qarşısı).
+    const { data: ownedLesson } = await supabase
+      .from("lessons")
+      .select("id")
+      .eq("id", lessonId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!ownedLesson) return fail("Dərs tapılmadı.");
+
     const { data, error } = await supabase
       .from("lesson_links")
       .insert({
@@ -37,7 +46,10 @@ export async function addLessonLink(
       })
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "lesson_links", op: "insert", userId: user.id }, error),
+      );
     return ok(data as LessonLink);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -49,7 +61,7 @@ export async function updateLessonLink(
   input: LinkInput,
 ): Promise<ActionResult<LessonLink>> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
     const label = (input.label || "").trim();
     const isSnippet = !!(input.snippet_code && input.snippet_code.trim());
@@ -62,9 +74,13 @@ export async function updateLessonLink(
         snippet_lang: (input.snippet_lang || "").trim(),
       })
       .eq("id", id)
+      .eq("user_id", user.id)
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "lesson_links", op: "update", userId: user.id }, error),
+      );
     return ok(data as LessonLink);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -73,10 +89,17 @@ export async function updateLessonLink(
 
 export async function deleteLessonLink(id: string): Promise<ActionResult> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
-    const { error } = await supabase.from("lesson_links").delete().eq("id", id);
-    if (error) return fail(azError(error.message));
+    const { error } = await supabase
+      .from("lesson_links")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+    if (error)
+      return fail(
+        dbError({ table: "lesson_links", op: "delete", userId: user.id }, error),
+      );
     return ok(undefined);
   } catch (e) {
     return fail(azError((e as Error).message));

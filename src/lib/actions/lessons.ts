@@ -4,7 +4,7 @@ import { STORAGE_BUCKET } from "@/lib/constants";
 import { packDeadline } from "@/lib/format";
 import { createServerSupabase, requireUser } from "@/lib/supabase/server";
 import type { Lesson, LessonStatus } from "@/lib/types";
-import { type ActionResult, azError, fail, ok } from "./result";
+import { type ActionResult, azError, dbError, fail, ok } from "./result";
 
 const VALID_STATUS: LessonStatus[] = ["unread", "partial", "review", "done"];
 
@@ -64,12 +64,25 @@ export async function createLesson(
     const supabase = createServerSupabase();
     const err = validate(input);
     if (err) return fail(err);
+
+    // Fənnin cari istifadəçiyə aid olduğunu yoxla (RLS/FK pozuntusunun qarşısı).
+    const { data: ownedCourse } = await supabase
+      .from("courses")
+      .select("id")
+      .eq("id", input.course_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!ownedCourse) return fail("Fənn tapılmadı.");
+
     const { data, error } = await supabase
       .from("lessons")
       .insert(toRow(user.id, input))
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "lessons", op: "insert", userId: user.id }, error),
+      );
     return ok(data as Lesson);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -89,9 +102,13 @@ export async function updateLesson(
       .from("lessons")
       .update(toRow(user.id, input))
       .eq("id", id)
+      .eq("user_id", user.id)
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "lessons", op: "update", userId: user.id }, error),
+      );
     return ok(data as Lesson);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -109,7 +126,7 @@ export async function patchLesson(
   }>,
 ): Promise<ActionResult<Lesson>> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
     const update: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
@@ -125,9 +142,13 @@ export async function patchLesson(
       .from("lessons")
       .update(update)
       .eq("id", id)
+      .eq("user_id", user.id)
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "lessons", op: "update", userId: user.id }, error),
+      );
     return ok(data as Lesson);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -136,13 +157,14 @@ export async function patchLesson(
 
 export async function deleteLesson(id: string): Promise<ActionResult> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
 
     // Faylları əvvəlcə Storage-dən sil.
     const { data: files } = await supabase
       .from("lesson_files")
       .select("storage_path")
+      .eq("user_id", user.id)
       .eq("lesson_id", id);
     const paths = (files || []).map(
       (f: { storage_path: string }) => f.storage_path,
@@ -151,8 +173,15 @@ export async function deleteLesson(id: string): Promise<ActionResult> {
       await supabase.storage.from(STORAGE_BUCKET).remove(paths);
     }
 
-    const { error } = await supabase.from("lessons").delete().eq("id", id);
-    if (error) return fail(azError(error.message));
+    const { error } = await supabase
+      .from("lessons")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+    if (error)
+      return fail(
+        dbError({ table: "lessons", op: "delete", userId: user.id }, error),
+      );
     return ok(undefined);
   } catch (e) {
     return fail(azError((e as Error).message));

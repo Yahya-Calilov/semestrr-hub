@@ -5,7 +5,7 @@ import { STORAGE_BUCKET } from "@/lib/constants";
 import { defaultSemesterTitle, isValidSemesterTitle } from "@/lib/semester";
 import { createServerSupabase, requireUser } from "@/lib/supabase/server";
 import type { Semester, Workspace } from "@/lib/types";
-import { type ActionResult, azError, fail, ok } from "./result";
+import { type ActionResult, azError, dbError, fail, ok } from "./result";
 
 /** İstifadəçinin aktiv semestrini qaytarır; yoxdursa default yaradır. */
 export async function ensureActiveSemester(
@@ -30,7 +30,11 @@ export async function ensureActiveSemester(
     .limit(1);
   if (anySem && anySem.length) {
     const s = anySem[0] as Semester;
-    await supabase.from("semesters").update({ is_active: true }).eq("id", s.id);
+    await supabase
+      .from("semesters")
+      .update({ is_active: true })
+      .eq("id", s.id)
+      .eq("user_id", userId);
     return { ...s, is_active: true };
   }
 
@@ -39,15 +43,10 @@ export async function ensureActiveSemester(
     .insert({ user_id: userId, title: defaultSemesterTitle(), is_active: true })
     .select("*")
     .single();
-  if (error) {
-    console.error(
-      "[ensureActiveSemester] semesters.insert failed:",
-      error.code,
-      error.message,
-      error.details,
+  if (error)
+    throw new Error(
+      dbError({ table: "semesters", op: "insert", userId }, error),
     );
-    throw new Error(azError(error.message));
-  }
   return created as Semester;
 }
 
@@ -63,16 +62,18 @@ export async function loadWorkspace(): Promise<Workspace> {
       supabase
         .from("semesters")
         .select("*")
+        .eq("user_id", user.id)
         .order("created_at", { ascending: true }),
       supabase
         .from("courses")
         .select("*")
+        .eq("user_id", user.id)
         .eq("semester_id", semester.id)
         .order("sort_order", { ascending: true }),
-      supabase.from("schedule_slots").select("*"),
-      supabase.from("lessons").select("*"),
-      supabase.from("lesson_files").select("*"),
-      supabase.from("lesson_links").select("*"),
+      supabase.from("schedule_slots").select("*").eq("user_id", user.id),
+      supabase.from("lessons").select("*").eq("user_id", user.id),
+      supabase.from("lesson_files").select("*").eq("user_id", user.id),
+      supabase.from("lesson_links").select("*").eq("user_id", user.id),
     ]);
 
   const courses = (coursesRes.data as Workspace["courses"]) || [];
@@ -111,8 +112,12 @@ export async function listSemesters(): Promise<ActionResult<Semester[]>> {
     const { data, error } = await supabase
       .from("semesters")
       .select("*")
+      .eq("user_id", user.id)
       .order("created_at", { ascending: true });
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "semesters", op: "select", userId: user.id }, error),
+      );
     return ok((data as Semester[]) || []);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -139,15 +144,10 @@ export async function createSemester(
       .insert({ user_id: user.id, title: clean, is_active: true })
       .select("*")
       .single();
-    if (error) {
-      console.error(
-        "[createSemester] semesters.insert failed:",
-        error.code,
-        error.message,
-        error.details,
+    if (error)
+      return fail(
+        dbError({ table: "semesters", op: "insert", userId: user.id }, error),
       );
-      return fail(azError(error.message));
-    }
     return ok(data as Semester);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -168,9 +168,13 @@ export async function setActiveSemester(
       .from("semesters")
       .update({ is_active: true })
       .eq("id", id)
+      .eq("user_id", user.id)
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "semesters", op: "update", userId: user.id }, error),
+      );
     return ok(data as Semester);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -182,7 +186,7 @@ export async function renameSemester(
   title: string,
 ): Promise<ActionResult<Semester>> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
     const clean = String(title || "").trim();
     if (!isValidSemesterTitle(clean))
@@ -191,9 +195,13 @@ export async function renameSemester(
       .from("semesters")
       .update({ title: clean })
       .eq("id", id)
+      .eq("user_id", user.id)
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError({ table: "semesters", op: "update", userId: user.id }, error),
+      );
     return ok(data as Semester);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -209,18 +217,21 @@ export async function deleteSemester(id: string): Promise<ActionResult> {
     const { data: courses } = await supabase
       .from("courses")
       .select("id")
+      .eq("user_id", user.id)
       .eq("semester_id", id);
     const courseIds = (courses || []).map((c: { id: string }) => c.id);
     if (courseIds.length) {
       const { data: lessons } = await supabase
         .from("lessons")
         .select("id")
+        .eq("user_id", user.id)
         .in("course_id", courseIds);
       const lessonIds = (lessons || []).map((l: { id: string }) => l.id);
       if (lessonIds.length) {
         const { data: files } = await supabase
           .from("lesson_files")
           .select("storage_path")
+          .eq("user_id", user.id)
           .in("lesson_id", lessonIds);
         const paths = (files || []).map(
           (f: { storage_path: string }) => f.storage_path,
@@ -231,8 +242,15 @@ export async function deleteSemester(id: string): Promise<ActionResult> {
       }
     }
 
-    const { error } = await supabase.from("semesters").delete().eq("id", id);
-    if (error) return fail(azError(error.message));
+    const { error } = await supabase
+      .from("semesters")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+    if (error)
+      return fail(
+        dbError({ table: "semesters", op: "delete", userId: user.id }, error),
+      );
 
     await ensureActiveSemester(supabase, user.id);
     return ok(undefined);

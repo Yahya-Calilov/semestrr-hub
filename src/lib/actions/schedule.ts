@@ -2,7 +2,7 @@
 
 import { createServerSupabase, requireUser } from "@/lib/supabase/server";
 import type { ScheduleSlot } from "@/lib/types";
-import { type ActionResult, azError, fail, ok } from "./result";
+import { type ActionResult, azError, dbError, fail, ok } from "./result";
 
 export interface SlotInput {
   course_id: string;
@@ -39,6 +39,15 @@ export async function createSlot(
     const err = validate(input);
     if (err) return fail(err);
 
+    // Fənnin cari istifadəçiyə aid olduğunu yoxla (RLS/FK pozuntusunun qarşısı).
+    const { data: ownedCourse } = await supabase
+      .from("courses")
+      .select("id")
+      .eq("id", input.course_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!ownedCourse) return fail("Fənn tapılmadı.");
+
     const { data, error } = await supabase
       .from("schedule_slots")
       .insert({
@@ -52,7 +61,13 @@ export async function createSlot(
       })
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError(
+          { table: "schedule_slots", op: "insert", userId: user.id },
+          error,
+        ),
+      );
     return ok(data as ScheduleSlot);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -64,10 +79,19 @@ export async function updateSlot(
   input: SlotInput,
 ): Promise<ActionResult<ScheduleSlot>> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
     const err = validate(input);
     if (err) return fail(err);
+
+    const { data: ownedCourse } = await supabase
+      .from("courses")
+      .select("id")
+      .eq("id", input.course_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!ownedCourse) return fail("Fənn tapılmadı.");
+
     const { data, error } = await supabase
       .from("schedule_slots")
       .update({
@@ -79,9 +103,16 @@ export async function updateSlot(
         lesson_type: input.lesson_type || "Mühazirə",
       })
       .eq("id", id)
+      .eq("user_id", user.id)
       .select("*")
       .single();
-    if (error) return fail(azError(error.message));
+    if (error)
+      return fail(
+        dbError(
+          { table: "schedule_slots", op: "update", userId: user.id },
+          error,
+        ),
+      );
     return ok(data as ScheduleSlot);
   } catch (e) {
     return fail(azError((e as Error).message));
@@ -90,13 +121,20 @@ export async function updateSlot(
 
 export async function deleteSlot(id: string): Promise<ActionResult> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const supabase = createServerSupabase();
     const { error } = await supabase
       .from("schedule_slots")
       .delete()
-      .eq("id", id);
-    if (error) return fail(azError(error.message));
+      .eq("id", id)
+      .eq("user_id", user.id);
+    if (error)
+      return fail(
+        dbError(
+          { table: "schedule_slots", op: "delete", userId: user.id },
+          error,
+        ),
+      );
     return ok(undefined);
   } catch (e) {
     return fail(azError((e as Error).message));
