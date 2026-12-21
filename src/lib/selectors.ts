@@ -1,6 +1,7 @@
-import { STATUS, isSnippet, slotOf } from "./constants";
+import { ACADEMIC_HOUR_MIN, STATUS, isSnippet, slotOf } from "./constants";
 import { deadlineInfo, lessonHay, todayIndex } from "./format";
 import type {
+  AttendanceRecord,
   Course,
   JournalFilter,
   Lesson,
@@ -35,6 +36,84 @@ export function linksOf(ws: Workspace, lessonId: string): LessonLink[] {
 
 export function slotsOf(ws: Workspace, courseId: string): ScheduleSlot[] {
   return ws.slots.filter((s) => s.course_id === courseId);
+}
+
+/* ---------------- Qayıb (attendance) ---------------- */
+
+/** Fənn üzrə qayıb qeydləri (ən yenidən köhnəyə). */
+export function attendanceOf(
+  ws: Workspace,
+  courseId: string,
+): AttendanceRecord[] {
+  return ws.attendance
+    .filter((a) => a.course_id === courseId)
+    .sort((a, b) =>
+      String(a.lesson_date) < String(b.lesson_date)
+        ? 1
+        : String(a.lesson_date) > String(b.lesson_date)
+          ? -1
+          : 0,
+    );
+}
+
+export interface AttendanceStats {
+  /** Cəmi qayıb vahidi (hər 45 dəq = 1 vahid). */
+  total_units: number;
+  /** Qayıbı olan 2×45 dərs sayı ("cüt"). */
+  sessions: number;
+  /** Cəmi qayıb dəqiqəsi (total_units × 45). */
+  minutes: number;
+  /** Fənn üzrə limit (null = limitsiz). */
+  limit: number | null;
+  /** Qalan limit (limit varsa). */
+  remaining: number | null;
+  /** Limitə nisbətən faiz (0..∞). */
+  percent: number;
+  /** Vəziyyət: none = limit yoxdur, ok/warn/danger. */
+  level: "none" | "ok" | "warn" | "danger";
+  records: AttendanceRecord[];
+}
+
+/** Fənn üzrə qayıb statistikası və limit göstəricisi. */
+export function attendanceStats(
+  ws: Workspace,
+  courseId: string,
+): AttendanceStats {
+  const records = attendanceOf(ws, courseId);
+  const total_units = records.reduce(
+    (sum, r) => sum + (Number(r.absent_units) || 0),
+    0,
+  );
+  const sessions = records.filter((r) => (Number(r.absent_units) || 0) > 0)
+    .length;
+  const minutes = total_units * ACADEMIC_HOUR_MIN;
+
+  const course = courseById(ws, courseId);
+  const limit =
+    course && typeof course.absence_limit === "number"
+      ? course.absence_limit
+      : null;
+  const remaining = limit === null ? null : limit - total_units;
+  const percent =
+    limit !== null && limit > 0 ? Math.round((total_units / limit) * 100) : 0;
+
+  let level: AttendanceStats["level"] = "none";
+  if (limit !== null) {
+    if (total_units > 0 && total_units >= limit) level = "danger";
+    else if (percent > 75) level = "warn";
+    else level = "ok";
+  }
+
+  return {
+    total_units,
+    sessions,
+    minutes,
+    limit,
+    remaining,
+    percent,
+    level,
+    records,
+  };
 }
 
 export interface Stats {

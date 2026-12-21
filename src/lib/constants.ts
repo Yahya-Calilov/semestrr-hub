@@ -61,6 +61,24 @@ export function slotLabel(id: string): string {
   return `${s.start}–${s.end}`;
 }
 
+/* --- Qayıb (attendance) — 2×45 dəq məntiqi --- */
+
+/** Bir akademik saat = 45 dəqiqə (vahid hesablaması üçün). */
+export const ACADEMIC_HOUR_MIN = 45;
+
+/** Bir cüt dərs = 2 × 45 dəq (2 period). */
+export const PERIODS_PER_SESSION = 2;
+
+/** Slot etiketi: "08:30–10:05". */
+export function timesLabel(start: string, end: string): string {
+  return `${start}–${end}`;
+}
+
+/** Başlama saatına uyğun standart slot (varsa). */
+export function slotByStart(start: string): SlotDef | undefined {
+  return SLOTS.find((s) => s.start === start);
+}
+
 export const LESSON_TYPES = [
   "Mühazirə",
   "Laboratoriya",

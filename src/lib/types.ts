@@ -26,6 +26,8 @@ export interface Course {
   instructor: string;
   color: string;
   sort_order: number;
+  /** Qayıb limiti (45 dəq akademik saat vahidi ilə). null/undefined = limitsiz. */
+  absence_limit?: number | null;
 }
 
 export interface ScheduleSlot {
@@ -79,6 +81,26 @@ export interface LessonLink {
   snippet_lang: string;
 }
 
+/**
+ * Qayıb (attendance) qeydi — 2×45 dəq məntiqi.
+ * `lesson_date` "YYYY-MM-DD" formatında saxlanılır (upsert açarı:
+ * istifadəçi + fənn + tarix + slot).
+ */
+export interface AttendanceRecord {
+  id: string;
+  user_id: string;
+  semester_id: string | null;
+  course_id: string;
+  lesson_id: string | null;
+  lesson_date: string; // "YYYY-MM-DD"
+  slot_label: string; // məs. "08:30–10:05"
+  period_1_absent: boolean;
+  period_2_absent: boolean;
+  absent_units: number; // 0 | 1 | 2 (hər 45 dəq = 1 vahid)
+  note: string;
+  created_at: string;
+}
+
 /* --------- Birləşdirilmiş (nested) klient modeli --------- */
 
 export interface LessonBundle extends Lesson {
@@ -102,6 +124,7 @@ export interface Workspace {
   lessons: Lesson[];
   files: LessonFile[];
   links: LessonLink[];
+  attendance: AttendanceRecord[];
 }
 
 /** JSON export/import formatı. */

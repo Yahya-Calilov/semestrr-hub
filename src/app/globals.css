@@ -280,6 +280,9 @@ mark{background:rgba(210,153,34,.26);color:inherit;border-radius:3px;padding:0 1
 .sch-entry__edit{position:absolute;top:3px;right:3px;width:18px;height:18px;display:grid;place-items:center;border-radius:4px;color:var(--text-3);font-size:10px;opacity:0;transition:opacity .12s ease,background .12s ease,color .12s ease}
 .sch-entry-wrap:hover .sch-entry__edit,.sch-entry__edit:focus-visible{opacity:1}
 .sch-entry__edit:hover{background:var(--surface-3);color:var(--accent)}
+.sch-entry__absent{position:absolute;top:3px;right:23px;width:18px;height:18px;display:grid;place-items:center;border-radius:4px;color:var(--text-3);font-size:11px;opacity:0;transition:opacity .12s ease,background .12s ease,color .12s ease}
+.sch-entry-wrap:hover .sch-entry__absent,.sch-entry__absent:focus-visible{opacity:1}
+.sch-entry__absent:hover{background:var(--surface-3);color:var(--danger)}
 .next-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid var(--border);background:var(--surface)}
 .next-bar__ico{width:26px;height:26px;flex:none;border-radius:6px;display:grid;place-items:center;background:var(--accent-soft);border:1px solid rgba(59,130,246,.4);color:var(--accent)}
 .next-bar__t{font-size:12.5px;font-weight:650}
@@ -401,6 +404,18 @@ mark{background:rgba(210,153,34,.26);color:inherit;border-radius:3px;padding:0 1
 .tick{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text-3)}
 .tick b{color:var(--text-2);font-weight:600}
 .print-only{display:none}
+
+/* --- Qayıb göstəricisi (jurnal) --- */
+.att-badge{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;margin:10px 0;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:var(--radius)}
+.att-badge.is-warn{border-left-color:var(--warn)}
+.att-badge.is-danger{border-left-color:var(--danger)}
+.att-badge__ico{width:32px;height:32px;flex:none;border-radius:6px;display:grid;place-items:center;background:var(--surface-2);border:1px solid var(--border)}
+.att-badge__main{flex:1 1 240px;min-width:0}
+.att-badge__t{font-size:11.5px;color:var(--text-3)}
+.att-badge__v{font-size:15px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums}
+.att-badge__v small{font-size:11.5px;font-weight:500;color:var(--text-3);margin-left:5px}
+.att-badge .bar{margin-top:6px}
+.att-badge__side{display:flex;align-items:center;gap:8px;flex:none}
 
 /* Çap görünüşü — jurnal siyahısı */
 @media print{

@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useData } from "@/components/providers/DataProvider";
 import { useUi } from "@/components/shell/UiProvider";
-import { AZ_DAYS, AZ_DAYS_S, SLOTS, typeShort } from "@/lib/constants";
+import { AZ_DAYS, AZ_DAYS_S, SLOTS, timesLabel, typeShort } from "@/lib/constants";
 import { todayIndex } from "@/lib/format";
 import { Icon } from "@/lib/icons";
 import { nextLessonInfo } from "@/lib/selectors";
@@ -12,7 +12,7 @@ import type { Course, ScheduleSlot } from "@/lib/types";
 
 export function ScheduleView() {
   const { ws } = useData();
-  const { openSlot } = useUi();
+  const { openSlot, openAttendance } = useUi();
   const router = useRouter();
   const today = todayIndex();
   const nx = useMemo(() => nextLessonInfo(ws), [ws]);
@@ -73,6 +73,20 @@ export function ScheduleView() {
             </span>
             <button
               className="btn btn--sm"
+              onClick={() =>
+                openAttendance({
+                  courseId: nx.next!.course.id,
+                  slotLabel: timesLabel(
+                    nx.next!.slot.start_time,
+                    nx.next!.slot.end_time,
+                  ),
+                })
+              }
+            >
+              <Icon name="clock" size={12} /> Qayıb qeyd et
+            </button>
+            <button
+              className="btn btn--sm"
               onClick={() => goJournal(nx.next!.course.id)}
             >
               Jurnala keç <Icon name="chev" size={12} />
@@ -117,6 +131,12 @@ export function ScheduleView() {
                   openSlot(undefined, { day, start, end: endFor(start) })
                 }
                 onEdit={(slot) => openSlot(slot)}
+                onAbsent={(slot) =>
+                  openAttendance({
+                    courseId: slot.course_id,
+                    slotLabel: timesLabel(slot.start_time, slot.end_time),
+                  })
+                }
               />
             ))}
           </div>
@@ -136,6 +156,7 @@ function Row({
   onOpenCourse,
   onNew,
   onEdit,
+  onAbsent,
 }: {
   start: string;
   end: string;
@@ -146,6 +167,7 @@ function Row({
   onOpenCourse: (courseId: string) => void;
   onNew: (day: number) => void;
   onEdit: (slot: ScheduleSlot) => void;
+  onAbsent: (slot: ScheduleSlot) => void;
 }) {
   return (
     <>
@@ -196,6 +218,14 @@ function Row({
                       onClick={() => onEdit(slot)}
                     >
                       ✎
+                    </button>
+                    <button
+                      className="sch-entry__absent"
+                      title="Qayıb qeyd et (2×45 dəq)"
+                      aria-label="Qayıb qeyd et"
+                      onClick={() => onAbsent(slot)}
+                    >
+                      ⊘
                     </button>
                   </div>
                 );

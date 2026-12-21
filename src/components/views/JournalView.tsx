@@ -6,13 +6,14 @@ import { useData } from "@/components/providers/DataProvider";
 import { useUi } from "@/components/shell/UiProvider";
 import { J_FILTERS } from "@/lib/constants";
 import { Icon } from "@/lib/icons";
-import { courseStats, journalLessons } from "@/lib/selectors";
+import { attendanceStats, courseStats, journalLessons } from "@/lib/selectors";
 import type { JournalFilter } from "@/lib/types";
+import { AttendanceBadge } from "./AttendanceBadge";
 import { LessonRow } from "./lesson/LessonRow";
 
 export function JournalView() {
   const { ws, copyRepeatMarkdown } = useData();
-  const { openLesson, openCourse } = useUi();
+  const { openLesson, openCourse, openAttendance } = useUi();
   const params = useSearchParams();
   const router = useRouter();
 
@@ -44,6 +45,10 @@ export function JournalView() {
     [ws, course, filter, query],
   );
   const st = course ? courseStats(ws, course.id) : null;
+  const attStats = useMemo(
+    () => (course ? attendanceStats(ws, course.id) : null),
+    [ws, course],
+  );
 
   const pickCourse = (id: string) => {
     setCourseId(id);
@@ -102,22 +107,30 @@ export function JournalView() {
       </div>
 
       {course ? (
-        <CourseJournal
-          courseId={course.id}
-          courseTitle={course.title}
-          courseCode={course.code}
-          courseInstructor={course.instructor}
-          lessons={lessons}
-          filter={filter}
-          setFilter={setFilter}
-          query={query}
-          setQuery={setQuery}
-          openLessonId={openLessonId}
-          onToggleLesson={toggleLesson}
-          percent={st?.percent ?? 0}
-          onNewLesson={() => openLesson(undefined, { courseId: course.id })}
-          onRepeatExport={() => copyRepeatMarkdown()}
-        />
+        <>
+          {attStats ? (
+            <AttendanceBadge
+              stats={attStats}
+              onRecord={() => openAttendance({ courseId: course.id })}
+            />
+          ) : null}
+          <CourseJournal
+            courseId={course.id}
+            courseTitle={course.title}
+            courseCode={course.code}
+            courseInstructor={course.instructor}
+            lessons={lessons}
+            filter={filter}
+            setFilter={setFilter}
+            query={query}
+            setQuery={setQuery}
+            openLessonId={openLessonId}
+            onToggleLesson={toggleLesson}
+            percent={st?.percent ?? 0}
+            onNewLesson={() => openLesson(undefined, { courseId: course.id })}
+            onRepeatExport={() => copyRepeatMarkdown()}
+          />
+        </>
       ) : null}
     </>
   );

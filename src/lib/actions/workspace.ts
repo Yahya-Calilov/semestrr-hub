@@ -57,24 +57,32 @@ export async function loadWorkspace(): Promise<Workspace> {
 
   const semester = await ensureActiveSemester(supabase, user.id);
 
-  const [semestersRes, coursesRes, slotsRes, lessonsRes, filesRes, linksRes] =
-    await Promise.all([
-      supabase
-        .from("semesters")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("courses")
-        .select("*")
-        .eq("user_id", user.id)
-        .eq("semester_id", semester.id)
-        .order("sort_order", { ascending: true }),
-      supabase.from("schedule_slots").select("*").eq("user_id", user.id),
-      supabase.from("lessons").select("*").eq("user_id", user.id),
-      supabase.from("lesson_files").select("*").eq("user_id", user.id),
-      supabase.from("lesson_links").select("*").eq("user_id", user.id),
-    ]);
+  const [
+    semestersRes,
+    coursesRes,
+    slotsRes,
+    lessonsRes,
+    filesRes,
+    linksRes,
+    attendanceRes,
+  ] = await Promise.all([
+    supabase
+      .from("semesters")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("courses")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("semester_id", semester.id)
+      .order("sort_order", { ascending: true }),
+    supabase.from("schedule_slots").select("*").eq("user_id", user.id),
+    supabase.from("lessons").select("*").eq("user_id", user.id),
+    supabase.from("lesson_files").select("*").eq("user_id", user.id),
+    supabase.from("lesson_links").select("*").eq("user_id", user.id),
+    supabase.from("attendance_records").select("*").eq("user_id", user.id),
+  ]);
 
   const courses = (coursesRes.data as Workspace["courses"]) || [];
   const courseIds = new Set(courses.map((c) => c.id));
@@ -91,6 +99,9 @@ export async function loadWorkspace(): Promise<Workspace> {
   const links = ((linksRes.data as Workspace["links"]) || []).filter((l) =>
     lessonIds.has(l.lesson_id),
   );
+  const attendance = ((attendanceRes.data as Workspace["attendance"]) || []).filter(
+    (a) => courseIds.has(a.course_id),
+  );
 
   return {
     semesters: (semestersRes.data as Semester[]) || [semester],
@@ -100,6 +111,7 @@ export async function loadWorkspace(): Promise<Workspace> {
     lessons,
     files,
     links,
+    attendance,
   };
 }
 

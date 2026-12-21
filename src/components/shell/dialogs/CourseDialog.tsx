@@ -19,11 +19,23 @@ export function CourseDialog({
   const [title, setTitle] = useState(initial?.title || "");
   const [instructor, setInstructor] = useState(initial?.instructor || "");
   const [color, setColor] = useState(initial?.color || COLORS[0]);
+  const [absenceLimit, setAbsenceLimit] = useState(
+    initial?.absence_limit === null || initial?.absence_limit === undefined
+      ? ""
+      : String(initial.absence_limit),
+  );
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
     setBusy(true);
-    const payload = { code, title, instructor, color };
+    const payload = {
+      code,
+      title,
+      instructor,
+      color,
+      absence_limit:
+        absenceLimit.trim() === "" ? null : Number(absenceLimit),
+    };
     const okRes = initial
       ? await editCourse(initial.id, payload)
       : !!(await addCourse(payload));
@@ -95,6 +107,22 @@ export function CourseDialog({
           placeholder="Verilənlər Bazası"
           autoFocus
         />
+      </div>
+      <div className="field">
+        <label>Qayıb limiti (45 dəq saatı ilə)</label>
+        <input
+          className="input"
+          type="number"
+          min={0}
+          step={1}
+          value={absenceLimit}
+          onChange={(e) => setAbsenceLimit(e.target.value)}
+          placeholder="Boş = limitsiz"
+        />
+        <div className="hint">
+          Semestr üzrə icazə verilən maksimum qayıb (akademik saat, 1 saat =
+          45 dəq). Boş buraxsanız limit tətbiq olunmur.
+        </div>
       </div>
       <div className="field">
         <label>Rəng</label>

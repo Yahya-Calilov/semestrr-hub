@@ -13,6 +13,7 @@ import { CourseDialog } from "./dialogs/CourseDialog";
 import { SlotDialog } from "./dialogs/SlotDialog";
 import { LessonDialog } from "./dialogs/LessonDialog";
 import { SemesterDialog } from "./dialogs/SemesterDialog";
+import { AttendanceDialog } from "./dialogs/AttendanceDialog";
 
 export interface SlotPrefill {
   day: number;
@@ -24,12 +25,22 @@ export interface LessonPrefill {
   courseId: string;
 }
 
+export interface AttendancePrefill {
+  courseId: string;
+  lessonId?: string | null;
+  /** "YYYY-MM-DD" (default: bu gün). */
+  date?: string;
+  /** Slot etiketi, məs. "08:30–10:05". */
+  slotLabel?: string;
+}
+
 interface UiCtxValue {
   openPalette: () => void;
   openCourse: (course?: Course) => void;
   openSlot: (slot?: ScheduleSlot, prefill?: SlotPrefill) => void;
   openLesson: (lesson?: Lesson, prefill?: LessonPrefill) => void;
   openSemesters: () => void;
+  openAttendance: (prefill: AttendancePrefill) => void;
 }
 
 const UiCtx = createContext<UiCtxValue | null>(null);
@@ -56,6 +67,10 @@ export function UiProvider({ children }: { children: ReactNode }) {
     prefill?: LessonPrefill;
   }>({ open: false });
   const [semester, setSemester] = useState(false);
+  const [attendance, setAttendance] = useState<{
+    open: boolean;
+    prefill?: AttendancePrefill;
+  }>({ open: false });
 
   // Ctrl/Cmd + K → qlobal axtarış
   useEffect(() => {
@@ -75,6 +90,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     openSlot: (s, p) => setSlot({ open: true, value: s, prefill: p }),
     openLesson: (l, p) => setLesson({ open: true, value: l, prefill: p }),
     openSemesters: () => setSemester(true),
+    openAttendance: (p) => setAttendance({ open: true, prefill: p }),
   };
 
   return (
@@ -103,6 +119,12 @@ export function UiProvider({ children }: { children: ReactNode }) {
       ) : null}
       {semester ? (
         <SemesterDialog onClose={() => setSemester(false)} />
+      ) : null}
+      {attendance.open && attendance.prefill ? (
+        <AttendanceDialog
+          prefill={attendance.prefill}
+          onClose={() => setAttendance({ open: false })}
+        />
       ) : null}
     </UiCtx.Provider>
   );

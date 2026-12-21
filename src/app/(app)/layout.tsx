@@ -53,6 +53,7 @@ export default async function AppLayout({
       lessons: [],
       files: [],
       links: [],
+      attendance: [],
     };
   }
 

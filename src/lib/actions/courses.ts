@@ -10,6 +10,16 @@ export interface CourseInput {
   title: string;
   instructor?: string;
   color?: string;
+  /** Qayıb limiti (45 dəq akademik saat vahidi ilə). null/undefined = limitsiz. */
+  absence_limit?: number | null;
+}
+
+/** absence_limit → null (limitsiz) və ya >= 0 tam ədəd. */
+function normalizeAbsenceLimit(v: number | null | undefined): number | null {
+  if (v === null || v === undefined) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) return null;
+  return n;
 }
 
 function validate(input: CourseInput): string | null {
@@ -17,6 +27,12 @@ function validate(input: CourseInput): string | null {
     return "Fənn adı ən azı 2 simvol olmalıdır.";
   if (input.title.trim().length > 120) return "Fənn adı çox uzundur.";
   if (input.code && input.code.length > 24) return "Kod çox uzundur.";
+  const limit = input.absence_limit;
+  if (limit !== null && limit !== undefined) {
+    const n = Number(limit);
+    if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0)
+      return "Qayıb limiti boş buraxılmalı və ya 0-dan böyük/bərabər tam ədəd olmalıdır.";
+  }
   return null;
 }
 
@@ -60,6 +76,7 @@ export async function createCourse(
         instructor: (input.instructor || "").trim(),
         color: input.color || "#3b82f6",
         sort_order: nextOrder,
+        absence_limit: normalizeAbsenceLimit(input.absence_limit),
       })
       .select("*")
       .single();
@@ -89,6 +106,7 @@ export async function updateCourse(
         title: input.title.trim(),
         instructor: (input.instructor || "").trim(),
         color: input.color || "#3b82f6",
+        absence_limit: normalizeAbsenceLimit(input.absence_limit),
       })
       .eq("id", id)
       .eq("user_id", user.id)

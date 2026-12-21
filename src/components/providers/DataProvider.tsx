@@ -15,6 +15,7 @@ import { addLessonLink, deleteLessonLink, updateLessonLink, type LinkInput } fro
 import { createCourse, deleteCourse, updateCourse, type CourseInput } from "@/lib/actions/courses";
 import { createSlot, deleteSlot, updateSlot, type SlotInput } from "@/lib/actions/schedule";
 import { createLesson, deleteLesson, patchLesson, updateLesson, type LessonInput } from "@/lib/actions/lessons";
+import { deleteAttendance, listAttendance, upsertAttendance, type AttendanceInput } from "@/lib/actions/attendance";
 import { deleteLessonFile, getFileSignedUrl, uploadLessonFile } from "@/lib/actions/files";
 import {
   createSemester,
@@ -34,6 +35,7 @@ import {
 import { nowISO } from "@/lib/format";
 import { buildRepeatMarkdown } from "@/lib/markdown";
 import type {
+  AttendanceRecord,
   Course,
   Lesson,
   LessonFile,
@@ -73,6 +75,10 @@ export interface DataCtxValue {
   addLink: (lessonId: string, input: LinkInput) => Promise<boolean>;
   editLink: (id: string, input: LinkInput) => Promise<boolean>;
   removeLink: (id: string) => Promise<boolean>;
+  // Qayıb (attendance) — 2×45 dəq
+  saveAttendance: (input: AttendanceInput) => Promise<AttendanceRecord | null>;
+  removeAttendance: (id: string) => Promise<boolean>;
+  refreshAttendance: (courseId: string) => Promise<void>;
   // Semestr
   addSemester: (title: string) => Promise<boolean>;
   activateSemester: (id: string) => Promise<boolean>;
@@ -481,6 +487,66 @@ export function DataProvider({
     [ws.links, toast, touch],
   );
 
+  /* ---------------- Qayıb (attendance) ---------------- */
+  const saveAttendance = useCallback<DataCtxValue["saveAttendance"]>(
+    async (input) => {
+      const res = await upsertAttendance(input);
+      if (!res.ok) {
+        toast(res.error, "danger");
+        return null;
+      }
+      setWs((prev) => {
+        // Eyni gün + fənn + slot üzrə köhnə sətirləri çıxar (upsert).
+        const key = (a: AttendanceRecord) =>
+          `${a.course_id}|${String(a.lesson_date).slice(0, 10)}|${a.slot_label}`;
+        const target = key(res.data);
+        const rest = prev.attendance.filter(
+          (a) => a.id !== res.data.id && key(a) !== target,
+        );
+        return { ...prev, attendance: [...rest, res.data] };
+      });
+      touch();
+      toast("Qayıb qeydi yadda saxlanıldı.", "ok");
+      return res.data;
+    },
+    [toast, touch],
+  );
+
+  const removeAttendance = useCallback<DataCtxValue["removeAttendance"]>(
+    async (id) => {
+      const backup = ws.attendance;
+      setWs((prev) => ({
+        ...prev,
+        attendance: prev.attendance.filter((a) => a.id !== id),
+      }));
+      const res = await deleteAttendance(id);
+      if (!res.ok) {
+        setWs((prev) => ({ ...prev, attendance: backup }));
+        toast(res.error, "danger");
+        return false;
+      }
+      touch();
+      toast("Qayıb qeydi silindi.", "ok");
+      return true;
+    },
+    [ws.attendance, toast, touch],
+  );
+
+  const refreshAttendance = useCallback<DataCtxValue["refreshAttendance"]>(
+    async (courseId) => {
+      const res = await listAttendance(courseId);
+      if (!res.ok) return;
+      setWs((prev) => ({
+        ...prev,
+        attendance: [
+          ...prev.attendance.filter((a) => a.course_id !== courseId),
+          ...res.data.records,
+        ],
+      }));
+    },
+    [],
+  );
+
   /* ---------------- Semestr ---------------- */
   const addSemester = useCallback<DataCtxValue["addSemester"]>(
     async (title) => {
@@ -610,6 +676,9 @@ export function DataProvider({
       addLink,
       editLink,
       removeLink,
+      saveAttendance,
+      removeAttendance,
+      refreshAttendance,
       addSemester,
       activateSemester,
       editSemester,
@@ -639,6 +708,9 @@ export function DataProvider({
       addLink,
       editLink,
       removeLink,
+      saveAttendance,
+      removeAttendance,
+      refreshAttendance,
       addSemester,
       activateSemester,
       editSemester,
