@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ACADEMIC_HOUR_MIN, SLOTS, timesLabel } from "@/lib/constants";
 import { fmtNumeric } from "@/lib/format";
 import { Icon } from "@/lib/icons";
+import { attendanceUnits } from "@/lib/selectors";
 import type { AttendanceRecord } from "@/lib/types";
 import type { AttendancePrefill } from "../UiProvider";
 
@@ -258,7 +259,7 @@ export function AttendanceDialog({
                   {fmtNumeric(r.lesson_date)} · {r.slot_label}
                   {r.note ? <span className="dim"> · {r.note}</span> : null}
                 </span>
-                <span className="frow__m">{r.absent_units} vahid</span>
+                <span className="frow__m">{attendanceUnits(r)} vahid</span>
                 <span className="frow__a">
                   <button
                     className="icb icb--del"

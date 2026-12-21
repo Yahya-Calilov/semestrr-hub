@@ -56,6 +56,21 @@ export function attendanceOf(
     );
 }
 
+/**
+ * Qayıb vahidi (45 dəq vahidi).
+ * `absent_units` DB-də GENERATED ALWAYS AS ... STORED sütundur — yalnız oxunur;
+ * mövcud deyilsə period bayraqlarından hesablanır (client/selector fallback).
+ */
+export function attendanceUnits(r: {
+  absent_units?: number | null;
+  period_1_absent: boolean;
+  period_2_absent: boolean;
+}): number {
+  const n = Number(r.absent_units);
+  if (Number.isFinite(n)) return n;
+  return (r.period_1_absent ? 1 : 0) + (r.period_2_absent ? 1 : 0);
+}
+
 export interface AttendanceStats {
   /** Cəmi qayıb vahidi (hər 45 dəq = 1 vahid). */
   total_units: number;
@@ -80,12 +95,8 @@ export function attendanceStats(
   courseId: string,
 ): AttendanceStats {
   const records = attendanceOf(ws, courseId);
-  const total_units = records.reduce(
-    (sum, r) => sum + (Number(r.absent_units) || 0),
-    0,
-  );
-  const sessions = records.filter((r) => (Number(r.absent_units) || 0) > 0)
-    .length;
+  const total_units = records.reduce((sum, r) => sum + attendanceUnits(r), 0);
+  const sessions = records.filter((r) => attendanceUnits(r) > 0).length;
   const minutes = total_units * ACADEMIC_HOUR_MIN;
 
   const course = courseById(ws, courseId);

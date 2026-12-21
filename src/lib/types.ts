@@ -96,7 +96,11 @@ export interface AttendanceRecord {
   slot_label: string; // məs. "08:30–10:05"
   period_1_absent: boolean;
   period_2_absent: boolean;
-  absent_units: number; // 0 | 1 | 2 (hər 45 dəq = 1 vahid)
+  /**
+   * DB-də GENERATED ALWAYS AS ... STORED sütundur — yalnız oxunur;
+   * insert/update payload-ına DAXİL EDİLMİR. 0 | 1 | 2 (hər 45 dəq = 1 vahid).
+   */
+  absent_units?: number;
   note: string;
   created_at: string;
 }

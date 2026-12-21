@@ -26,7 +26,11 @@ create table if not exists public.attendance_records (
   slot_label text not null default '',
   period_1_absent boolean not null default false,
   period_2_absent boolean not null default false,
-  absent_units integer not null default 0,
+  -- GENERATED ALWAYS ... STORED: yazılmır, DB özü hesablayır (0/1/2).
+  absent_units integer generated always as (
+    (case when period_1_absent then 1 else 0 end) +
+    (case when period_2_absent then 1 else 0 end)
+  ) stored,
   note text not null default '',
   created_at timestamptz not null default now()
 );

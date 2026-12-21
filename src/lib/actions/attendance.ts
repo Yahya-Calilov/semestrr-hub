@@ -20,6 +20,21 @@ function normalizeDate(v: string): string | null {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 }
 
+/**
+ * Qayıb vahidini oxuyur/hesablayır.
+ * `absent_units` DB-də GENERATED ALWAYS AS ... STORED sütundur — YAZILMIR;
+ * yalnız oxunur, yoxdursa period bayraqlarından hesablanır (fallback).
+ */
+function unitsOf(r: {
+  absent_units?: number | null;
+  period_1_absent: boolean;
+  period_2_absent: boolean;
+}): number {
+  const n = Number(r.absent_units);
+  if (Number.isFinite(n)) return n;
+  return (r.period_1_absent ? 1 : 0) + (r.period_2_absent ? 1 : 0);
+}
+
 export interface AttendanceInput {
   course_id: string;
   lesson_id?: string | null;
@@ -60,7 +75,6 @@ export async function upsertAttendance(
     const slotLabel = String(input.slot_label).trim();
     const p1 = !!input.period_1_absent;
     const p2 = !!input.period_2_absent;
-    const absentUnits = (p1 ? 1 : 0) + (p2 ? 1 : 0);
 
     // Fənnin cari istifadəçiyə aid olduğunu yoxla + semester_id-ni götür.
     const { data: ownedCourse } = await supabase
@@ -71,6 +85,8 @@ export async function upsertAttendance(
       .maybeSingle();
     if (!ownedCourse) return fail("Fənn tapılmadı.");
 
+    // QEYD: `absent_units` GENERATED ALWAYS AS ... STORED sütundur — insert/update
+    // payload-ına DAXİL EDİLMİR. Yalnız period bayraqları yazılır; DB özü hesablayır.
     const row = {
       user_id: user.id,
       semester_id: (ownedCourse as { semester_id: string }).semester_id,
@@ -80,7 +96,6 @@ export async function upsertAttendance(
       slot_label: slotLabel,
       period_1_absent: p1,
       period_2_absent: p2,
-      absent_units: absentUnits,
       note: (input.note || "").trim(),
     };
 
@@ -153,10 +168,7 @@ export async function listAttendance(
         ),
       );
     const records = (data as AttendanceRecord[]) || [];
-    const total = records.reduce(
-      (sum, r) => sum + (Number(r.absent_units) || 0),
-      0,
-    );
+    const total = records.reduce((sum, r) => sum + unitsOf(r), 0);
     return ok({ records, total_absent_units: total });
   } catch (e) {
     return fail(azError((e as Error).message));
